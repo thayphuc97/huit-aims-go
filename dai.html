@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111a21" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Đài Chỉ Huy &amp; Quy Không · HUIT-AIMS Go v2</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="row">
+        <a class="back-link" href="./index.html">← Trang chủ</a>
+        <div>
+          <div class="brand-title">ĐÀI CHỈ HUY &amp; QUY KHÔNG</div>
+          <div class="brand-sub">Bia 4-KT · Trúng / Trượt (0đ) · Zoom trực tiếp</div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="btn-mute" type="button">🔊 Báo bia: BẬT</button>
+        <span class="status-pill waiting" id="status-pill">Chưa kết nối</span>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="row-grow">
+        <input id="room-input" type="text" maxlength="6" placeholder="Mã 4 số" inputmode="numeric" />
+        <button class="btn gold" id="btn-connect" type="button">Kết nối</button>
+        <button class="btn" id="btn-snapshot" type="button">📸 Chụp KT</button>
+      </div>
+      <div class="row" style="margin-top:8px;justify-content:space-between;">
+        <div class="seg" style="flex:1;min-width:190px;">
+          <button type="button" class="red-on active" id="btn-laser-red">🔴 Laser Đỏ</button>
+          <button type="button" class="green-on" id="btn-laser-green">🟢 Laser Xanh</button>
+        </div>
+        <button class="btn sm" id="btn-geom" type="button">MEC: BẬT</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" type="button" data-tab="dai">🎯 ĐÀI CHỈ HUY</button>
+      <button class="tab" type="button" data-tab="zero">⚖ BẮN QUY KHÔNG</button>
+    </div>
+
+    <!-- TAB 1: ĐÀI CHỈ HUY -->
+    <section class="view active" id="view-dai">
+      <div class="card">
+        <div class="cmd-grid" style="margin-bottom:9px;">
+          <button class="btn" id="btn-load" type="button">CẤP ĐẠN</button>
+          <button class="btn green" id="btn-fire-cmd" type="button">BẮN</button>
+          <button class="btn red" id="btn-stop-cmd" type="button">THÔI BẮN</button>
+        </div>
+
+        <div class="kpi-grid" style="margin-bottom:9px;">
+          <div class="kpi"><div class="kpi-lbl">Tổng best3</div><div class="kpi-val" id="k-best3">0</div></div>
+          <div class="kpi"><div class="kpi-lbl">MEC (cm)</div><div class="kpi-val" id="k-mec" style="color:var(--cyan);">—</div></div>
+          <div class="kpi"><div class="kpi-lbl">Tản mát</div><div class="kpi-val" id="k-spread">—</div></div>
+          <div class="kpi"><div class="kpi-lbl">ĐCTB → tâm</div><div class="kpi-val" id="k-offset">—</div></div>
+        </div>
+
+        <div class="target-stage" id="stage-dai">
+          <div class="zoom-bar">
+            <button class="zoom-btn" type="button" data-zoom="in" title="Phóng to">+</button>
+            <button class="zoom-btn" type="button" data-zoom="out" title="Thu nhỏ">−</button>
+            <button class="zoom-btn" type="button" data-zoom="reset" title="Đặt lại">↻</button>
+          </div>
+          <canvas id="canvas-dai" width="680" height="680"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <span class="card-title" style="margin:0;">ĐIỂM CHẠM (<span id="dai-count">0</span>)</span>
+          <div class="row">
+            <button class="btn sm" id="btn-open-summary" type="button">📊 Tổng kết</button>
+            <button class="btn sm" id="btn-sim-dai" type="button">+ Viên thử</button>
+            <button class="btn sm" id="btn-clear-dai" type="button">Xoá</button>
+          </div>
+        </div>
+        <div class="shot-list" id="dai-list">
+          <div class="hint">Chưa có phát bắn nào. Kết nối Máy Bia và bấm <strong>BẮN</strong> để tự mở toàn màn hình mặt bia.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BẮN QUY KHÔNG -->
+    <section class="view" id="view-zero">
+      <div class="card">
+        <div class="cmd-grid" style="margin-bottom:9px;">
+          <button class="btn green" id="btn-zero-start" type="button">BẮT ĐẦU QK</button>
+          <button class="btn red" id="btn-zero-stop" type="button">DỪNG</button>
+          <button class="btn" id="btn-zero-clear" type="button">Xoá bia QK</button>
+        </div>
+        <div class="hint" id="zero-readout" style="margin-bottom:8px;">
+          Bắn 3–5 phát về tâm Bia 4-KT để xác định độ lệch chuẩn <strong>ĐCTB → tâm (cm)</strong>.
+        </div>
+        <div class="target-stage">
+          <canvas id="canvas-zero" width="680" height="680"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- On-demand Snapshot Card -->
+    <div class="card" id="snapshot-card" style="display:none;">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+        <span class="card-title" style="margin:0;">ẢNH KIỂM TRA TỪ MÁY BIA</span>
+        <button class="btn sm" id="btn-close-snap" type="button">Đóng</button>
+      </div>
+      <img id="snapshot-img" class="snapshot-img" alt="Ảnh kiểm tra Bia 4-KT" />
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN FOCUS-FIRE OVERLAY (auto-opens on BẮN!) -->
+  <div class="focus-overlay" id="focus-overlay" aria-hidden="true">
+    <div class="focus-top">
+      <div class="focus-stats">
+        <span style="color:var(--gold);">BIA 4-KT</span>
+        <span class="hit-txt" id="fo-hits">Trúng 0</span>
+        <span class="miss-txt" id="fo-misses">Trượt 0</span>
+      </div>
+      <div class="row">
+        <button class="btn sm" type="button" id="fo-zoom-in">+</button>
+        <button class="btn sm" type="button" id="fo-zoom-out">−</button>
+        <button class="btn sm" type="button" id="fo-zoom-reset">↻</button>
+      </div>
+    </div>
+    <div class="focus-stage" id="focus-stage">
+      <canvas id="canvas-focus" width="760" height="760"></canvas>
+    </div>
+    <div class="focus-bottom">
+      <div class="focus-last" id="fo-last">Sẵn sàng — Chờ phát bắn đầu tiên...</div>
+      <button class="btn red" id="btn-fo-stop" type="button" style="min-width:118px;">THÔI BẮN</button>
+    </div>
+  </div>
+
+  <!-- RESULT SUMMARY MODAL (tramgdqp Shot 3 style) -->
+  <div class="modal-backdrop" id="summary-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">KẾT QUẢ LƯỢT BẮN</div>
+          <div class="modal-sub" id="sm-subtitle">Bia số 4-KT · 100 m</div>
+        </div>
+        <button class="btn sm" id="btn-close-summary" type="button">✕</button>
+      </div>
+
+      <div class="row" style="justify-content:space-between;font-size:12px;font-weight:750;">
+        <span style="color:var(--gold);">Bia 4-KT</span>
+        <span><span class="hit-txt" id="sm-hits">Trúng 0</span> &nbsp;|&nbsp; <span class="miss-txt" id="sm-misses">Trượt 0</span></span>
+      </div>
+
+      <div class="target-stage">
+        <canvas id="canvas-summary" width="600" height="600"></canvas>
+      </div>
+
+      <div class="shot-cards-strip" id="sm-shot-cards"></div>
+
+      <div class="summary-kpi-3">
+        <div><div class="sk-val" id="sm-total" style="color:var(--gold);">0/30</div><div class="sk-lbl">Tổng best3</div></div>
+        <div><div class="sk-val" id="sm-mec" style="color:var(--cyan);">—</div><div class="sk-lbl">MEC (cm)</div></div>
+        <div><div class="sk-val" id="sm-time" style="color:var(--text);">0,0 s</div><div class="sk-lbl">Thời gian</div></div>
+      </div>
+
+      <div class="grade-bar" id="btn-toggle-advice">
+        <span>Xếp loại <strong id="sm-grade" style="color:var(--gold);">—</strong></span>
+        <span style="color:var(--muted);font-size:12px;">Nhận xét ▾</span>
+      </div>
+      <div class="advice-body open" id="sm-advice"></div>
+
+      <button class="btn gold" id="btn-save-img" type="button">📸 Lưu ảnh kết quả</button>
+      <button class="btn" id="btn-new-round" type="button">🔄 BẮN LƯỢT MỚI</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script type="module">
+    import { BIA_CONFIG, scoreFromMm, analyzeGroup, gradeFromBest3, buildVietnameseFeedback, fmtCm, fmtSignedCm, directionLabel } from './lib/bia-core.js';
+    import { ScoreAnnouncer } from './lib/audio-player.js';
+    import { RoomLink } from './lib/room-link.js';
+
+    const announcer = new ScoreAnnouncer();
+    const targetImg = new Image();
+    targetImg.src = './assets/target-artwork.png';
+    targetImg.onload = () => { renderAll(); };
+
+    // Tactile click/vibrate for every button
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('button')) announcer.playTap();
+    });
+
+    const state = {
+      activeTab: 'dai',
+      armed: false,
+      showGeom: true,
+      laserColor: 'red',
+      daiShots: [],
+      zeroShots: [],
+      roundStartTs: null,
+      roundEndTs: null,
+      totalAnnounced: false,
+      selectedShotIdx: -1,
+      // Interactive zoom & pan for Bia 4-KT
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+    };
+
+    const statusPill = document.getElementById('status-pill');
+
+    const link = new RoomLink({
+      role: 'dai',
+      onStatus: (st, text) => {
+        statusPill.className = 'status-pill ' + st;
+        statusPill.textContent = text;
+      },
+      onMessage: (msg) => {
+        if (!msg || !msg.type) return;
+        if (msg.type === 'shot') registerShot(msg);
+        else if (msg.type === 'snapshot' && msg.dataUrl) {
+          document.getElementById('snapshot-img').src = msg.dataUrl;
+          document.getElementById('snapshot-card').style.display = 'block';
+        } else if (msg.type === 'laser_color') setLaserColor(msg.color, false);
+      },
+    });
+
+    // Auto-fill room code if opened via QR link (?room=XXXX)
+    const params = new URLSearchParams(window.location.search);
+    const qrRoom = params.get('room');
+    if (qrRoom) {
+      document.getElementById('room-input').value = qrRoom;
+      setTimeout(() => link.connectClient(qrRoom), 250);
+    }
+
+    document.getElementById('btn-connect').addEventListener('click', () => {
+      const code = document.getElementById('room-input').value.trim();
+      if (code) link.connectClient(code);
+    });
+    document.getElementById('btn-snapshot').addEventListener('click', () => link.send({ type: 'snapshot_request' }));
+    document.getElementById('btn-close-snap').addEventListener('click', () => { document.getElementById('snapshot-card').style.display = 'none'; });
+
+    document.getElementById('btn-mute').addEventListener('click', (e) => {
+      announcer.setMuted(!announcer.muted);
+      e.currentTarget.textContent = announcer.muted ? '🔇 Báo bia: TẮT' : '🔊 Báo bia: BẬT';
+    });
+
+    function setLaserColor(c, emit = true) {
+      state.laserColor = c === 'green' ? 'green' : 'red';
+      document.getElementById('btn-laser-red').classList.toggle('active', state.laserColor === 'red');
+      document.getElementById('btn-laser-green').classList.toggle('active', state.laserColor === 'green');
+      if (emit) link.send({ type: 'laser_color', color: state.laserColor });
+    }
+    document.getElementById('btn-laser-red').addEventListener('click', () => setLaserColor('red', true));
+    document.getElementById('btn-laser-green').addEventListener('click', () => setLaserColor('green', true));
+
+    document.getElementById('btn-geom').addEventListener('click', (e) => {
+      state.showGeom = !state.showGeom;
+      e.currentTarget.textContent = `MEC: ${state.showGeom ? 'BẬT' : 'TẮT'}`;
+      renderAll();
+    });
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${state.activeTab}`));
+        renderAll();
+      });
+    });
+
+    // Zoom & pan helpers
+    function setZoom(z) {
+      state.zoom = Math.max(0.85, Math.min(3.5, z));
+      if (state.zoom <= 1.01) { state.panX = 0; state.panY = 0; }
+      renderAll();
+    }
+    document.querySelectorAll('[data-zoom]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const a = b.dataset.zoom;
+        if (a === 'in') setZoom(state.zoom * 1.28);
+        else if (a === 'out') setZoom(state.zoom / 1.28);
+        else { state.zoom = 1.0; state.panX = 0; state.panY = 0; renderAll(); }
+      });
+    });
+    document.getElementById('fo-zoom-in').addEventListener('click', () => setZoom(state.zoom * 1.28));
+    document.getElementById('fo-zoom-out').addEventListener('click', () => setZoom(state.zoom / 1.28));
+    document.getElementById('fo-zoom-reset').addEventListener('click', () => { state.zoom = 1.0; state.panX = 0; state.panY = 0; renderAll(); });
+
+    function bindPan(el) {
+      let down = false, lx = 0, ly = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        down = true; lx = e.clientX; ly = e.clientY;
+        el.setPointerCapture?.(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!down || state.zoom <= 1.02) return;
+        state.panX += (e.clientX - lx) * 1.1;
+        state.panY += (e.clientY - ly) * 1.1;
+        lx = e.clientX; ly = e.clientY;
+        renderAll();
+      });
+      el.addEventListener('pointerup', () => { down = false; });
+      el.addEventListener('pointercancel', () => { down = false; });
+    }
+    function bindPinch(el) {
+      let startDist = 0, startZoom = 1;
+      const dist = (touches) => Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY
+      );
+      el.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          startDist = dist(e.touches);
+          startZoom = state.zoom;
+        }
+      }, { passive: true });
+      el.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && startDist > 10) {
+          e.preventDefault();
+          const factor = dist(e.touches) / startDist;
+          setZoom(startZoom * factor);
+        }
+      }, { passive: false });
+    }
+    bindPan(document.getElementById('stage-dai'));
+    bindPan(document.getElementById('focus-stage'));
+    bindPinch(document.getElementById('stage-dai'));
+    bindPinch(document.getElementById('focus-stage'));
+
+    // Focus-Fire Overlay open/close
+    const fo = document.getElementById('focus-overlay');
+    function openFocusOverlay() {
+      fo.classList.add('open');
+      fo.setAttribute('aria-hidden', 'false');
+      document.getElementById('fo-last').textContent = 'Sẵn sàng — Chờ phát bắn...';
+      renderAll();
+    }
+    function closeFocusOverlay() {
+      fo.classList.remove('open');
+      fo.setAttribute('aria-hidden', 'true');
+    }
+
+    // Round commands
+    function resetRound() {
+      state.daiShots = [];
+      state.selectedShotIdx = -1;
+      state.roundStartTs = null;
+      state.roundEndTs = null;
+      state.totalAnnounced = false;
+      state.zoom = 1.0; state.panX = 0; state.panY = 0;
+      renderAll();
+    }
+
+    document.getElementById('btn-load').addEventListener('click', () => {
+      resetRound();
+      state.armed = false;
+      link.send({ type: 'cmd', armed: false, mode: 'live' });
+    });
+
+    document.getElementById('btn-fire-cmd').addEventListener('click', () => {
+      state.armed = true;
+      if (!state.roundStartTs) state.roundStartTs = Date.now();
+      link.send({ type: 'cmd', armed: true, mode: 'live' });
+      openFocusOverlay();
+    });
+
+    function stopAndSummarize() {
+      state.armed = false;
+      state.roundEndTs = Date.now();
+      link.send({ type: 'cmd', armed: false, mode: 'live' });
+      closeFocusOverlay();
+      if (state.daiShots.length) {
+        const g = analyzeGroup(state.daiShots);
+        if (!state.totalAnnounced) {
+          state.totalAnnounced = true;
+          announcer.playTotal(g.best3Sum);
+        }
+        openSummaryModal();
+      }
+    }
+    document.getElementById('btn-stop-cmd').addEventListener('click', stopAndSummarize);
+    document.getElementById('btn-fo-stop').addEventListener('click', stopAndSummarize);
+
+    document.getElementById('btn-zero-start').addEventListener('click', () => {
+      state.armed = true; link.send({ type: 'cmd', armed: true, mode: 'zeroing' });
+    });
+    document.getElementById('btn-zero-stop').addEventListener('click', () => {
+      state.armed = false; link.send({ type: 'cmd', armed: false, mode: 'zeroing' });
+    });
+    document.getElementById('btn-zero-clear').addEventListener('click', () => {
+      state.zeroShots = [];
+      document.getElementById('zero-readout').innerHTML = 'Đã xoá bia quy không. Bắn 3–5 phát để tính độ lệch tâm.';
+      renderAll();
+    });
+
+    document.getElementById('btn-clear-dai').addEventListener('click', resetRound);
+    document.getElementById('btn-sim-dai').addEventListener('click', () => {
+      if (!state.roundStartTs) state.roundStartTs = Date.now();
+      const miss = Math.random() < 0.2;
+      const x = miss ? -55 : BIA_CONFIG.centerMm.x + (Math.random() - 0.5) * 190;
+      const y = miss ? 180 + Math.random() * 140 : BIA_CONFIG.centerMm.y + (Math.random() - 0.5) * 190;
+      const res = scoreFromMm(x, y);
+      registerShot({ x_mm: x, y_mm: y, score: res.score, radius_mm: res.radiusMm, outside: res.outside, excluded: res.excluded, mode: state.activeTab === 'zero' ? 'zeroing' : 'live' });
+    });
+
+    function registerShot(shot) {
+      const isZero = shot.mode === 'zeroing' || state.activeTab === 'zero';
+      if (isZero) {
+        state.zeroShots.push(shot);
+      } else {
+        if (!state.roundStartTs) state.roundStartTs = Date.now();
+        state.daiShots.push(shot);
+        state.selectedShotIdx = state.daiShots.length - 1;
+        announcer.playShot(shot.score);
+        const dir = directionLabel(shot.x_mm - BIA_CONFIG.centerMm.x, shot.y_mm - BIA_CONFIG.centerMm.y);
+        document.getElementById('fo-last').textContent =
+          shot.score === 0
+            ? `Phát ${state.daiShots.length}: 0 điểm (trượt bia)`
+            : `Phát ${state.daiShots.length}: ${shot.score} điểm · ${dir} · ${fmtCm(shot.radius_mm)}`;
+        if (state.daiShots.length === 3 && !state.totalAnnounced) {
+          state.roundEndTs = Date.now();
+          state.totalAnnounced = true;
+          const g = analyzeGroup(state.daiShots);
+          announcer.playTotal(g.best3Sum);
+        }
+      }
+      renderAll();
+    }
+
+    // Target renderer supporting white margin & clamped 0-point misses!
+    function drawTargetMap(canvas, shots, opts = {}) {
+      const { drawGeom = true, zoom = 1, panX = 0, panY = 0, highlightIdx = -1 } = opts;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Clean white stage background matching tramgdqp target card
+      ctx.fillStyle = '#f5f7f8';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w / 2 + panX, h / 2 + panY);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-w / 2, -h / 2);
+
+      // Inner target artwork padded nicely so 0-point misses sit clearly in the white border margin!
+      const pad = w * 0.14;
+      const tw = w - pad * 2;
+      const th = h - pad * 2;
+      if (targetImg.complete && targetImg.naturalWidth > 0) {
+        ctx.drawImage(targetImg, pad, pad, tw, th);
+      }
+      ctx.strokeStyle = 'rgba(15, 23, 30, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pad, pad, tw, th);
+
+      const mmToX = (x) => pad + (x / BIA_CONFIG.widthMm) * tw;
+      const mmToY = (y) => pad + (y / BIA_CONFIG.heightMm) * th;
+      const clampX = (px) => Math.max(22, Math.min(w - 22, px));
+      const clampY = (py) => Math.max(22, Math.min(h - 22, py));
+      const scale = tw / BIA_CONFIG.widthMm;
+      const cx = mmToX(BIA_CONFIG.centerMm.x);
+      const cy = mmToY(BIA_CONFIG.centerMm.y);
+
+      const g = analyzeGroup(shots);
+
+      if (drawGeom && g && shots.length >= 2) {
+        if (g.mec) {
+          ctx.beginPath();
+          ctx.arc(mmToX(g.mec.x), mmToY(g.mec.y), g.mec.r * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = '#0284c7';
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+          ctx.lineWidth = 2.5;
+          ctx.fill(); ctx.stroke();
+        }
+        if (g.farPair) {
+          ctx.save(); ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(clampX(mmToX(g.farPair[0].x_mm)), clampY(mmToY(g.farPair[0].y_mm)));
+          ctx.lineTo(clampX(mmToX(g.farPair[1].x_mm)), clampY(mmToY(g.farPair[1].y_mm)));
+          ctx.stroke(); ctx.restore();
+        }
+        const mx = mmToX(g.meanX), my = mmToY(g.meanY);
+        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(mx, my); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mx - 10, my); ctx.lineTo(mx + 10, my); ctx.moveTo(mx, my - 10); ctx.lineTo(mx, my + 10); ctx.stroke();
+      }
+
+      // Draw shot dots (bright cyan for hits, coral red for 0-point misses, gold ring for selected/best3)
+      shots.forEach((s, i) => {
+        const x = clampX(mmToX(s.x_mm));
+        const y = clampY(mmToY(s.y_mm));
+        const isMiss = (Number(s.score) || 0) === 0;
+        const isSel = i === highlightIdx;
+        const isBest = g && g.best3Idx.has(i);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, isSel ? 17 : isBest ? 14 : 12, 0, Math.PI * 2);
+        ctx.fillStyle = isMiss ? '#ef4444' : '#38bdf8';
+        ctx.fill();
+        ctx.lineWidth = isSel ? 3.5 : 2.5;
+        ctx.strokeStyle = isSel ? '#f6c453' : '#0b1116';
+        ctx.stroke();
+        ctx.fillStyle = isMiss ? '#ffffff' : '#0b1116';
+        ctx.font = '900 13px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), x, y + 0.5);
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function renderAll() {
+      const g = analyzeGroup(state.daiShots);
+      drawTargetMap(document.getElementById('canvas-dai'), state.daiShots, {
+        drawGeom: state.showGeom, zoom: state.zoom, panX: state.panX, panY: state.panY, highlightIdx: state.selectedShotIdx,
+      });
+      drawTargetMap(document.getElementById('canvas-focus'), state.daiShots, {
+        drawGeom: state.showGeom, zoom: state.zoom, panX: state.panX, panY: state.panY, highlightIdx: state.selectedShotIdx,
+      });
+      drawTargetMap(document.getElementById('canvas-summary'), state.daiShots, {
+        drawGeom: true, highlightIdx: state.selectedShotIdx,
+      });
+
+      document.getElementById('k-best3').textContent = g ? String(g.best3Sum) : '0';
+      document.getElementById('k-mec').textContent = g && g.mec && state.daiShots.length >= 2 ? fmtCm(g.mec.r * 2) : '—';
+      document.getElementById('k-spread').textContent = g && state.daiShots.length >= 2 ? fmtCm(g.maxSpreadMm) : '—';
+      document.getElementById('k-offset').textContent = g ? fmtCm(g.offsetMm) : '—';
+      document.getElementById('dai-count').textContent = String(state.daiShots.length);
+      document.getElementById('fo-hits').textContent = `Trúng ${g ? g.hits : 0}`;
+      document.getElementById('fo-misses').textContent = `Trượt ${g ? g.misses : 0}`;
+
+      const list = document.getElementById('dai-list');
+      if (!state.daiShots.length) {
+        list.innerHTML = '<div class="hint">Chưa có phát bắn nào. Kết nối Máy Bia và bấm <strong>BẮN</strong> để tự mở toàn màn hình mặt bia.</div>';
+      } else {
+        list.innerHTML = '';
+        state.daiShots.forEach((s, i) => {
+          const isBest = g && g.best3Idx.has(i);
+          const dx = s.x_mm - BIA_CONFIG.centerMm.x;
+          const dy = s.y_mm - BIA_CONFIG.centerMm.y;
+          const row = document.createElement('div');
+          row.className = 'shot-row' + (isBest ? ' best' : '') + (i === state.selectedShotIdx ? ' selected' : '');
+          row.innerHTML = `<div><strong>#${i + 1}${isBest ? ' ★' : ''}</strong> · ${s.score === 0 ? 'Trượt bia' : directionLabel(dx, dy)} · ${fmtCm(s.radius_mm)}</div><span class="score-pill ${s.score >= 9 ? 's-hi' : s.score >= 7 ? 's-mid' : 's-lo'}">${s.score}</span>`;
+          row.addEventListener('click', () => { state.selectedShotIdx = i; renderAll(); });
+          list.appendChild(row);
+        });
+      }
+
+      drawTargetMap(document.getElementById('canvas-zero'), state.zeroShots, { drawGeom: true });
+      const zg = analyzeGroup(state.zeroShots);
+      if (zg) {
+        document.getElementById('zero-readout').innerHTML =
+          `Đã bắn <strong>${zg.count}</strong> viên · ĐCTB lệch <strong>${fmtCm(zg.offsetMm)}</strong> (X: <strong>${fmtSignedCm(zg.offsetDx)}</strong>, Y: <strong>${fmtSignedCm(-zg.offsetDy)}</strong>) → chỉnh ngược lại <strong>${directionLabel(-zg.offsetDx, -zg.offsetDy)}</strong>.`;
+      }
+    }
+
+    // Summary Modal
+    const summaryModal = document.getElementById('summary-modal');
+    function openSummaryModal() {
+      const g = analyzeGroup(state.daiShots);
+      if (!g) return;
+      document.getElementById('sm-hits').textContent = `Trúng ${g.hits}`;
+      document.getElementById('sm-misses').textContent = `Trượt ${g.misses}`;
+      document.getElementById('sm-total').textContent = `${g.best3Sum}/30`;
+      document.getElementById('sm-mec').textContent = state.daiShots.length >= 2 ? fmtCm(g.mec.r * 2) : '—';
+      const elapsedSec = state.roundStartTs && state.roundEndTs ? Math.max(0, (state.roundEndTs - state.roundStartTs) / 1000) : 0;
+      document.getElementById('sm-time').textContent = elapsedSec.toFixed(1).replace('.', ',') + ' s';
+      document.getElementById('sm-grade').textContent = gradeFromBest3(g.best3Sum);
+      document.getElementById('sm-advice').innerHTML = buildVietnameseFeedback(g);
+
+      const cards = document.getElementById('sm-shot-cards');
+      cards.innerHTML = '';
+      state.daiShots.slice(0, 6).forEach((s, i) => {
+        const div = document.createElement('div');
+        div.className = 'shot-mini' + (i === state.selectedShotIdx ? ' active' : '');
+        div.innerHTML = `<div class="sm-lbl">Phát ${i + 1}</div><div class="sm-val" style="color:${s.score === 0 ? 'var(--red)' : 'var(--text)'}">${s.score}</div>`;
+        div.addEventListener('click', () => {
+          state.selectedShotIdx = i;
+          cards.querySelectorAll('.shot-mini').forEach((c, idx) => c.classList.toggle('active', idx === i));
+          renderAll();
+        });
+        cards.appendChild(div);
+      });
+
+      summaryModal.classList.add('open');
+      renderAll();
+    }
+
+    document.getElementById('btn-open-summary').addEventListener('click', openSummaryModal);
+    document.getElementById('btn-close-summary').addEventListener('click', () => summaryModal.classList.remove('open'));
+    document.getElementById('btn-toggle-advice').addEventListener('click', () => {
+      document.getElementById('sm-advice').classList.toggle('open');
+    });
+    document.getElementById('btn-new-round').addEventListener('click', () => {
+      summaryModal.classList.remove('open');
+      resetRound();
+    });
+
+    // Export clean result PNG card directly in browser
+    document.getElementById('btn-save-img').addEventListener('click', () => {
+      const g = analyzeGroup(state.daiShots);
+      if (!g) return;
+      const out = document.createElement('canvas');
+      out.width = 720; out.height = 880;
+      const c = out.getContext('2d');
+      c.fillStyle = '#0d1419'; c.fillRect(0, 0, out.width, out.height);
+      c.fillStyle = '#f6c453'; c.font = '900 26px system-ui, sans-serif'; c.textAlign = 'center';
+      c.fillText('KẾT QUẢ LƯỢT BẮN · HUIT-AIMS GO', 360, 48);
+      c.fillStyle = '#93a6b4'; c.font = '600 16px system-ui, sans-serif';
+      c.fillText(`Bia 4-KT · Trúng ${g.hits} | Trượt ${g.misses} · Xếp loại: ${gradeFromBest3(g.best3Sum)}`, 360, 78);
+      c.drawImage(document.getElementById('canvas-summary'), 60, 102, 600, 600);
+      c.fillStyle = '#141f27'; c.fillRect(60, 722, 600, 110);
+      c.fillStyle = '#f6c453'; c.font = '900 30px ui-monospace, monospace';
+      c.fillText(`${g.best3Sum}/30`, 180, 774);
+      c.fillStyle = '#38bdf8';
+      c.fillText(state.daiShots.length >= 2 ? fmtCm(g.mec.r * 2) : '—', 360, 774);
+      c.fillStyle = '#eef5f0';
+      c.fillText(fmtCm(g.offsetMm), 540, 774);
+      c.fillStyle = '#93a6b4'; c.font = '700 14px system-ui, sans-serif';
+      c.fillText('TỔNG BEST3', 180, 806);
+      c.fillText('MEC (CM)', 360, 806);
+      c.fillText('ĐCTB → TÂM', 540, 806);
+      const a = document.createElement('a');
+      a.download = `HUIT-AIMS-Go-${Date.now()}.png`;
+      a.href = out.toDataURL('image/png');
+      a.click();
+    });
+
+    window.addEventListener('pagehide', () => { announcer.stop(); link.close(); });
+    window.addEventListener('beforeunload', () => { announcer.stop(); link.close(); });
+
+    renderAll();
+  </script>
+</body>
+</html>

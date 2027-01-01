@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#122019" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>HUIT-AIMS Go · Chọn vai trò</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <div class="brand-title">HUIT-AIMS GO · TRƯỜNG BẮN CƠ ĐỘNG</div>
+        <div class="brand-sub">Bản gọn 2 điện thoại · Không stream video · © 2026 BY MR. PHÚC · HUIT</div>
+      </div>
+      <span class="status-pill connected">Bia 4-KT · 42×42 cm</span>
+    </header>
+
+    <div class="role-grid">
+      <a class="role-card" href="./bia.html">
+        <span class="role-badge">ĐIỆN THOẠI #1 · ĐẶT TRƯỚC BIA</span>
+        <span class="role-name">📷 Máy Bia (Camera)</span>
+        <span class="role-desc">
+          Mở camera chấm 4 góc Bia 4-KT 1 lần, tự phát hiện tia laser <strong>đỏ / xanh lá</strong> ngay trên máy và chỉ gửi tọa độ <strong>~100 byte</strong> về Đài chỉ huy.
+        </span>
+      </a>
+
+      <a class="role-card gold" href="./dai.html">
+        <span class="role-badge">ĐIỆN THOẠI #2 · CẦM TAY GIẢNG VIÊN</span>
+        <span class="role-name">🎯 Đài Chỉ Huy &amp; Quy Không</span>
+        <span class="role-desc">
+          Hiển thị <strong>bản đồ Bia 4-KT phẳng</strong>, điều khiển <strong>Cấp đạn / Bắn / Thôi bắn</strong>, tính <strong>MEC / tản mát / ĐCTB (cm)</strong>, <strong>best3</strong>, âm thanh báo bia gốc và chụp ảnh kiểm tra theo yêu cầu.
+        </span>
+      </a>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Cách ghép nối 2 điện thoại (chung hoặc khác Wi-Fi / 4G)</div>
+      <div class="hint">
+        1. Trên <strong>Điện thoại #1</strong>, mở <strong>Máy Bia</strong> → nhận <strong>mã phòng 4 số</strong> → chấm 4 góc bia.<br/>
+        2. Trên <strong>Điện thoại #2</strong>, mở <strong>Đài Chỉ Huy</strong> → nhập đúng <strong>mã phòng 4 số</strong> → bấm <strong>Kết nối</strong>.<br/>
+        3. Không cần server riêng hay tạo tài khoản (ghép trực tiếp qua WebRTC PeerJS; có thể mở thử 2 tab trên cùng 1 máy).<br/>
+        4. Bấm <strong>Chia sẻ → Thêm vào Màn hình chính</strong> để mở như ứng dụng thật lần sau.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "HUIT-AIMS Go · Trường bắn cơ động",
+  "short_name": "HUIT-AIMS Go",
+  "description": "Đài chỉ huy & Bắn quy không cơ động trên 2 điện thoại (Bia 4-KT)",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a120e",
+  "theme_color": "#122019",
+  "icons": []
+}

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111a21" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Máy Bia (Camera) · HUIT-AIMS Go v2</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="row">
+        <a class="back-link" href="./index.html">← Trang chủ</a>
+        <div>
+          <div class="brand-title">MÁY BIA · CAMERA NGOẠI VI</div>
+          <div class="brand-sub">Nhận đủ điểm 5–10 &amp; trượt (0 điểm) · Không stream video</div>
+        </div>
+      </div>
+      <div class="row">
+        <span class="status-pill" id="wake-pill">Màn hình: Tự động</span>
+        <span class="status-pill waiting" id="status-pill">Chưa mở phòng</span>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="card-title">1. Ghép cặp bằng mã 4 số hoặc quét QR</div>
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="row">
+            <span class="code-big" id="room-code">----</span>
+            <button class="btn sm" id="btn-new-code" type="button">Đổi mã</button>
+          </div>
+          <div class="hint" id="armed-pill">Trạng thái: <strong style="color:var(--gold);">CHƯA CẤP ĐẠN</strong></div>
+          <div class="hint">Đài Chỉ Huy quét mã QR bên cạnh để nối ngay.</div>
+        </div>
+        <div class="qr-wrap" id="qr-box" title="Mã QR ghép phòng">
+          <span style="color:#0b1116;font-size:11px;font-weight:700;">QR</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">2. Camera &amp; Chấm 4 góc Bia 4-KT (1 lần đầu buổi)</div>
+      <div class="canvas-box">
+        <video id="video" playsinline muted autoplay style="display:none;"></video>
+        <canvas id="overlay" width="640" height="480"></canvas>
+      </div>
+      <div class="row" style="margin-top:9px;">
+        <button class="btn gold" id="btn-cam" type="button">📷 Mở Camera sau</button>
+        <button class="btn" id="btn-reset-quad" type="button">Chấm lại 4 góc</button>
+        <button class="btn green" id="btn-sim-shot" type="button">Thử trúng</button>
+        <button class="btn red" id="btn-sim-miss" type="button">Thử 0 điểm</button>
+      </div>
+      <div class="hint" style="margin-top:7px;" id="calib-hint">
+        Chấm 4 góc mặt Bia 4-KT theo thứ tự: <strong>1. Trên-Trái → 2. Trên-Phải → 3. Dưới-Phải → 4. Dưới-Trái</strong>. Hệ thống tự mở rộng vùng bắt đạn <strong>0 điểm</strong> ra ngoài viền bia.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">3. Cấu hình dò tia laser (chống báo giả)</div>
+      <div class="seg" style="margin-bottom:9px;">
+        <button type="button" class="red-on active" id="btn-laser-red">🔴 Laser Đỏ</button>
+        <button type="button" class="green-on" id="btn-laser-green">🟢 Laser Xanh lá</button>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-bottom:3px;">
+        <span class="hint">Độ nhạy phát hiện (ngưỡng sáng)</span>
+        <span class="hint" id="thresh-val" style="font-family:var(--mono);color:var(--gold);">45</span>
+      </div>
+      <input id="thresh" type="range" min="15" max="110" step="1" value="45" />
+      <div class="row" style="justify-content:space-between;margin:7px 0 3px;">
+        <span class="hint">Giới hạn cỡ chấm tối đa (loại bóng/người đi ngang)</span>
+        <span class="hint" id="blob-val" style="font-family:var(--mono);color:var(--gold);">90 px</span>
+      </div>
+      <input id="max-blob" type="range" min="25" max="240" step="5" value="90" />
+      <div class="hint" style="margin-top:8px;" id="last-event">Chưa phát hiện tia laser.</div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script type="module">
+    import { BIA_CONFIG, scoreFromMm, computeHomography, applyHomography, fmtCm } from './lib/bia-core.js';
+    import { RoomLink } from './lib/room-link.js';
+
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const octx = overlay.getContext('2d');
+    const procCanvas = document.createElement('canvas');
+    const pctx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+    const statusPill = document.getElementById('status-pill');
+    const wakePill = document.getElementById('wake-pill');
+    const armedPill = document.getElementById('armed-pill');
+    const calibHint = document.getElementById('calib-hint');
+    const lastEvent = document.getElementById('last-event');
+
+    const tapBuzz = () => { try { if (navigator.vibrate) navigator.vibrate(14); } catch (_) {} };
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('button, .role-card')) tapBuzz();
+    });
+
+    const state = {
+      laserColor: 'red',
+      threshold: 45,
+      maxBlobPx: 90,
+      armed: false,
+      corners: [],
+      H: null,
+      prevFrame: null,
+      lastShotTs: 0,
+      camRunning: false,
+      stream: null,
+      mode: 'live',
+      wakeLock: null,
+    };
+
+    // Screen Wake Lock so target phone never sleeps mid-session
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        state.wakeLock = await navigator.wakeLock.request('screen');
+        wakePill.className = 'status-pill connected';
+        wakePill.textContent = 'Màn hình: Giữ sáng';
+        state.wakeLock.addEventListener('release', () => {
+          wakePill.className = 'status-pill';
+          wakePill.textContent = 'Màn hình: Tự động';
+        });
+      } catch (_) {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.camRunning) requestWakeLock();
+    });
+
+    function renderQR(code) {
+      const box = document.getElementById('qr-box');
+      try {
+        if (typeof window.qrcode !== 'function') throw new Error('no qr');
+        const base = window.location.href.replace(/bia\.html.*$/, 'dai.html');
+        const url = `${base}?room=${encodeURIComponent(code)}`;
+        const qr = window.qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        box.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 1 });
+      } catch (_) {
+        box.innerHTML = `<span style="color:#0b1116;font-family:monospace;font-weight:900;font-size:18px;">${code}</span>`;
+      }
+    }
+
+    const link = new RoomLink({
+      role: 'bia',
+      onStatus: (st, text) => {
+        statusPill.className = 'status-pill ' + st;
+        statusPill.textContent = text;
+      },
+      onMessage: (msg) => {
+        if (!msg || !msg.type) return;
+        if (msg.type === 'cmd') {
+          state.armed = Boolean(msg.armed);
+          state.mode = msg.mode || 'live';
+          if (state.armed) state.prevFrame = null;
+          armedPill.innerHTML = state.armed
+            ? `Trạng thái: <strong style="color:var(--green);">ĐANG BẮN (${state.mode === 'zeroing' ? 'QUY KHÔNG' : 'ĐÀI'})</strong>`
+            : `Trạng thái: <strong style="color:var(--gold);">THÔI BẮN / CHỜ</strong>`;
+        } else if (msg.type === 'laser_color') {
+          setLaserColor(msg.color);
+        } else if (msg.type === 'snapshot_request') {
+          sendSnapshot();
+        }
+      },
+    });
+
+    function initRoom() {
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      document.getElementById('room-code').textContent = code;
+      renderQR(code);
+      link.startHost(code);
+    }
+    document.getElementById('btn-new-code').addEventListener('click', initRoom);
+
+    function setLaserColor(c) {
+      state.laserColor = c === 'green' ? 'green' : 'red';
+      state.prevFrame = null;
+      document.getElementById('btn-laser-red').classList.toggle('active', state.laserColor === 'red');
+      document.getElementById('btn-laser-green').classList.toggle('active', state.laserColor === 'green');
+    }
+    document.getElementById('btn-laser-red').addEventListener('click', () => {
+      setLaserColor('red'); link.send({ type: 'laser_color', color: 'red' });
+    });
+    document.getElementById('btn-laser-green').addEventListener('click', () => {
+      setLaserColor('green'); link.send({ type: 'laser_color', color: 'green' });
+    });
+    document.getElementById('thresh').addEventListener('input', (e) => {
+      state.threshold = Number(e.target.value);
+      document.getElementById('thresh-val').textContent = String(state.threshold);
+    });
+    document.getElementById('max-blob').addEventListener('input', (e) => {
+      state.maxBlobPx = Number(e.target.value);
+      document.getElementById('blob-val').textContent = `${state.maxBlobPx} px`;
+    });
+
+    function stopCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+        state.stream = null;
+      }
+      state.camRunning = false;
+      state.prevFrame = null;
+    }
+
+    document.getElementById('btn-cam').addEventListener('click', async () => {
+      try {
+        stopCamera();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        state.stream = stream;
+        video.srcObject = stream;
+        await video.play();
+        const w = video.videoWidth || 640;
+        const h = video.videoHeight || 480;
+        overlay.width = w; overlay.height = h;
+        procCanvas.width = w; procCanvas.height = h;
+        state.camRunning = true;
+        state.prevFrame = null;
+        requestWakeLock();
+        calibHint.innerHTML = 'Camera đã mở! Chấm <strong>4 góc Bia 4-KT</strong> (Trên-Trái → Trên-Phải → Dưới-Phải → Dưới-Trái).';
+      } catch (err) {
+        calibHint.innerHTML = `<strong style="color:var(--red);">Không mở được camera:</strong> ${err.message}. Hãy mở qua <strong>https://</strong>.`;
+      }
+    });
+
+    overlay.addEventListener('pointerdown', (e) => {
+      if (state.corners.length >= 4) return;
+      const rect = overlay.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (overlay.width / rect.width);
+      const y = (e.clientY - rect.top) * (overlay.height / rect.height);
+      state.corners.push({ x, y });
+      if (state.corners.length === 4) {
+        const dst = [
+          { x: 0, y: 0 },
+          { x: BIA_CONFIG.widthMm, y: 0 },
+          { x: BIA_CONFIG.widthMm, y: BIA_CONFIG.heightMm },
+          { x: 0, y: BIA_CONFIG.heightMm },
+        ];
+        state.H = computeHomography(state.corners, dst);
+        calibHint.innerHTML = state.H
+          ? '<strong style="color:var(--green);">Đã căn phẳng Bia 4-KT!</strong> Đang bật cả vùng bắt điểm 0 ngoài mép bia.'
+          : '<strong style="color:var(--red);">4 điểm không hợp lệ</strong>, bấm Chấm lại 4 góc.';
+      } else {
+        calibHint.innerHTML = `Đã chấm <strong>${state.corners.length}/4</strong> góc.`;
+      }
+    });
+
+    document.getElementById('btn-reset-quad').addEventListener('click', () => {
+      state.corners = []; state.H = null;
+      calibHint.innerHTML = 'Chấm lại <strong>4 góc Bia 4-KT</strong>: Trên-Trái → Trên-Phải → Dưới-Phải → Dưới-Trái.';
+    });
+
+    function emitShot(xMm, yMm, simulated = false) {
+      const res = scoreFromMm(xMm, yMm);
+      const payload = {
+        type: 'shot',
+        x_mm: Number(xMm.toFixed(2)),
+        y_mm: Number(yMm.toFixed(2)),
+        score: res.score,
+        radius_mm: Number(res.radiusMm.toFixed(2)),
+        outside: Boolean(res.outside),
+        excluded: Boolean(res.excluded),
+        color: state.laserColor,
+        mode: state.mode,
+        simulated,
+        ts: Date.now(),
+      };
+      link.send(payload);
+      const tag = res.score === 0 ? (res.outside ? ' [trượt ngoài bia]' : ' [vùng loại trừ]') : '';
+      lastEvent.innerHTML = `Đã gửi: <strong>${res.score} điểm</strong>${tag} (cách tâm <strong>${fmtCm(res.radiusMm)}</strong>)${simulated ? ' [thử]' : ''}`;
+    }
+
+    document.getElementById('btn-sim-shot').addEventListener('click', () => {
+      const x = BIA_CONFIG.centerMm.x + (Math.random() - 0.5) * 200;
+      const y = BIA_CONFIG.centerMm.y + (Math.random() - 0.5) * 200;
+      emitShot(x, y, true);
+    });
+    document.getElementById('btn-sim-miss').addEventListener('click', () => {
+      // Simulate a clear 0-point miss outside the 420x420mm face
+      const side = Math.floor(Math.random() * 4);
+      const pos = [
+        { x: -65, y: 120 + Math.random() * 180 },
+        { x: 485, y: 120 + Math.random() * 180 },
+        { x: 80 + Math.random() * 260, y: -55 },
+        { x: 80 + Math.random() * 260, y: 475 },
+      ][side];
+      emitShot(pos.x, pos.y, true);
+    });
+
+    function sendSnapshot() {
+      const snapCanvas = document.createElement('canvas');
+      snapCanvas.width = 480; snapCanvas.height = 360;
+      snapCanvas.getContext('2d').drawImage(overlay, 0, 0, 480, 360);
+      link.send({ type: 'snapshot', dataUrl: snapCanvas.toDataURL('image/jpeg', 0.62), ts: Date.now() });
+      lastEvent.textContent = 'Đã gửi 1 ảnh kiểm tra về Đài chỉ huy.';
+    }
+
+    // Laser pulse detector with blob-count noise filter
+    function detectLaser(imgData) {
+      const data = imgData.data;
+      const w = imgData.width, h = imgData.height;
+      if (!state.prevFrame || state.prevFrame.length !== data.length) {
+        state.prevFrame = new Uint8ClampedArray(data);
+        return null;
+      }
+      const prev = state.prevFrame;
+      let sumW = 0, sumX = 0, sumY = 0, hitsCount = 0;
+
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const dr = r - prev[i], dg = g - prev[i + 1];
+
+          let metric = 0;
+          if (state.laserColor === 'red') {
+            if (r > 155 && dr > 24 && (r - g) > 35 && (r - b) > 35) {
+              metric = dr + (r - Math.max(g, b)) * 0.5;
+            }
+          } else {
+            if (g > 155 && dg > 24 && (g - r) > 35 && (g - b) > 30) {
+              metric = dg + (g - Math.max(r, b)) * 0.5;
+            }
+          }
+          if (metric > state.threshold) {
+            hitsCount++;
+            sumW += metric;
+            sumX += x * metric;
+            sumY += y * metric;
+          }
+        }
+      }
+      prev.set(data);
+
+      // Reject giant flash / person walking across frame
+      if (hitsCount > 0 && hitsCount <= state.maxBlobPx && sumW > state.threshold * 1.2) {
+        return { x: sumX / sumW, y: sumY / sumW, pixels: hitsCount };
+      }
+      return null;
+    }
+
+    function renderLoop() {
+      if (document.hidden) { requestAnimationFrame(renderLoop); return; }
+      const w = overlay.width, h = overlay.height;
+      if (state.camRunning && video.readyState >= 2) {
+        octx.drawImage(video, 0, 0, w, h);
+        pctx.drawImage(video, 0, 0, w, h);
+
+        if (state.armed && state.H) {
+          const now = performance.now();
+          if (now - state.lastShotTs > 350) {
+            const hit = detectLaser(pctx.getImageData(0, 0, w, h));
+            if (hit) {
+              const mapped = applyHomography(state.H, hit.x, hit.y);
+              // Expanded ROI: [-210, 630] mm captures 0-point misses outside target face!
+              if (
+                mapped &&
+                mapped.x >= BIA_CONFIG.missRoiMinMm &&
+                mapped.x <= BIA_CONFIG.missRoiMaxMm &&
+                mapped.y >= BIA_CONFIG.missRoiMinMm &&
+                mapped.y <= BIA_CONFIG.missRoiMaxMm
+              ) {
+                state.lastShotTs = now;
+                emitShot(mapped.x, mapped.y, false);
+                octx.beginPath(); octx.arc(hit.x, hit.y, 13, 0, Math.PI * 2);
+                octx.strokeStyle = '#38d97e'; octx.lineWidth = 3; octx.stroke();
+              }
+            }
+          }
+        }
+      } else {
+        octx.fillStyle = '#091015'; octx.fillRect(0, 0, w, h);
+        octx.fillStyle = '#93a6b4'; octx.font = '700 15px system-ui, sans-serif'; octx.textAlign = 'center';
+        octx.fillText('Bấm "Mở Camera sau" để căn 4 góc Bia 4-KT', w / 2, h / 2 - 8);
+        octx.font = '500 12.5px system-ui, sans-serif';
+        octx.fillText('(Hoặc bấm "Thử trúng" / "Thử 0 điểm" để test kết nối)', w / 2, h / 2 + 18);
+      }
+
+      if (state.corners.length) {
+        octx.strokeStyle = '#f6c453'; octx.lineWidth = 2;
+        octx.beginPath();
+        octx.moveTo(state.corners[0].x, state.corners[0].y);
+        for (let i = 1; i < state.corners.length; i++) octx.lineTo(state.corners[i].x, state.corners[i].y);
+        if (state.corners.length === 4) octx.closePath();
+        octx.stroke();
+        state.corners.forEach((p, i) => {
+          octx.fillStyle = '#f6c453'; octx.beginPath(); octx.arc(p.x, p.y, 7, 0, Math.PI * 2); octx.fill();
+          octx.fillStyle = '#0b1116'; octx.font = '900 11px system-ui'; octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          octx.fillText(String(i + 1), p.x, p.y + 0.5);
+        });
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    function cleanupAll() {
+      stopCamera();
+      try { if (state.wakeLock) state.wakeLock.release(); } catch (_) {}
+      link.close();
+    }
+    window.addEventListener('pagehide', cleanupAll);
+    window.addEventListener('beforeunload', cleanupAll);
+
+    initRoom();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
